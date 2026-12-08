@@ -215,14 +215,14 @@ func TestGetLFAccount_NoProfileWithoutAnAccount(t *testing.T) {
 // when it is not known.
 func TestGetLFAccount_ProfileAndSignInBlockTexts(t *testing.T) {
 	const (
-		description = "Retrieve step: get one LF account (LFID) live by its exact LF username: the display name, every e-mail with its primary and verified marks, the linked logins (with the GitHub username), the organization, job title and country from the person's profile (self-entered, not verified), whether an administrator blocked the account, whether sign-in is blocked after failed attempts (from at least one address; absent when not known), and the address chosen for meeting invitations. If you have a name or an e-mail address and not the username, find it first with search_lf_accounts."
+		description = "Retrieve step: get one LF account (LFID) live by its exact LF username: the display name, every e-mail with its primary and verified marks, the linked logins (with the GitHub username), the organization, job title and country from the person's profile (self-entered, not verified), whether an administrator blocked the account, whether sign-in is blocked after failed attempts (from at least one address; absent when not known), and the address chosen for meeting invitations. If you have a name or an e-mail address and not the username, find it first with search_lf_accounts; from a GitHub login, with search_lf_accounts_by_github."
 		readmeRow   = "Retrieve step: get one LF account by its exact LF username: display name, e-mails, linked logins, organization, job title, country, the administrator block, the sign-in block and the meeting-invite address"
 	)
 	if getLFAccountDescription != description {
 		t.Errorf("description:\n got %q\nwant %q", getLFAccountDescription, description)
 	}
-	if n := len(getLFAccountDescription); n != 577 {
-		t.Errorf("the description is %d bytes; its measured size, and its ceiling, is 577", n)
+	if n := len(getLFAccountDescription); n != 633 {
+		t.Errorf("the description is %d bytes; its measured size, and its ceiling, is 633", n)
 	}
 	if tool := listRegisteredTool(t, "get_lf_account", RegisterGetLFAccount); tool.Description != description {
 		t.Errorf("get_lf_account lists another description: %q", tool.Description)

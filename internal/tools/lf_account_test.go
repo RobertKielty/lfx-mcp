@@ -26,8 +26,8 @@ import (
 // The texts below are pinned by value: they are what a caller reads. Each
 // description's ceiling is its measured size.
 const (
-	wantGetLFAccountDescription      = "Retrieve step: get one LF account (LFID) live by its exact LF username: the display name, every e-mail with its primary and verified marks, the linked logins (with the GitHub username), the organization, job title and country from the person's profile (self-entered, not verified), whether an administrator blocked the account, whether sign-in is blocked after failed attempts (from at least one address; absent when not known), and the address chosen for meeting invitations. If you have a name or an e-mail address and not the username, find it first with search_lf_accounts."
-	wantGetLFAccountDescriptionBytes = 577
+	wantGetLFAccountDescription      = "Retrieve step: get one LF account (LFID) live by its exact LF username: the display name, every e-mail with its primary and verified marks, the linked logins (with the GitHub username), the organization, job title and country from the person's profile (self-entered, not verified), whether an administrator blocked the account, whether sign-in is blocked after failed attempts (from at least one address; absent when not known), and the address chosen for meeting invitations. If you have a name or an e-mail address and not the username, find it first with search_lf_accounts; from a GitHub login, with search_lf_accounts_by_github."
+	wantGetLFAccountDescriptionBytes = 633
 	wantGetLFAccountUsernameParam    = "The exact LF username of the account, matched including case"
 	wantLFAccountNoAccount           = "No LF account was found with this username. Usernames are matched exactly, including case. To find a username from a name or an e-mail address, use search_lf_accounts."
 	wantLFAccountFailed              = "Error: LF account lookup could not be completed. This says nothing about whether the account exists. Try again later."

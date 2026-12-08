@@ -37,6 +37,7 @@ import (
 var staffClaimOnlyTools = []string{
 	"get_lf_account",
 	"search_lf_accounts",
+	"search_lf_accounts_by_github",
 }
 
 // lfAccountGateCases is every kind of caller newServer can be handed, with
@@ -205,6 +206,8 @@ func TestLFAccountTools_RequestPathLogsAndTracesNothingLookedUp(t *testing.T) {
 		{Name: "get_lf_account", Arguments: map[string]any{"username": "marker/user"}},
 		{Name: "search_lf_accounts", Arguments: map[string]any{"query": "marker query"}},
 		{Name: "search_lf_accounts", Arguments: map[string]any{"query": "marker.person@example.test"}},
+		{Name: "search_lf_accounts_by_github", Arguments: map[string]any{"github_login": "marker-login"}},
+		{Name: "search_lf_accounts_by_github", Arguments: map[string]any{"github_login": "marker/login"}},
 	} {
 		res, err := session.CallTool(ctx, call)
 		if err != nil {
@@ -215,14 +218,14 @@ func TestLFAccountTools_RequestPathLogsAndTracesNothingLookedUp(t *testing.T) {
 		}
 	}
 
-	if got := strings.Count(logs.String(), `"msg":"LF account tool used"`); got != 4 {
-		t.Errorf("want 4 use records, got %d:\n%s", got, logs.String())
+	if got := strings.Count(logs.String(), `"msg":"LF account tool used"`); got != 6 {
+		t.Errorf("want 6 use records, got %d:\n%s", got, logs.String())
 	}
 	if strings.Contains(logs.String(), "marker") {
 		t.Errorf("a looked-up username, e-mail or query reached the log:\n%s", logs.String())
 	}
 	spans := recorder.Ended()
-	if len(spans) < 4 {
+	if len(spans) < 6 {
 		t.Fatalf("want a span per call, got %d", len(spans))
 	}
 	for _, span := range spans {
@@ -406,6 +409,57 @@ func TestAccountLookupWired(t *testing.T) {
 	} {
 		if got := accountLookupWired(tc.cfg); got != tc.want {
 			t.Errorf("%s: accountLookupWired = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestLoadConfig_UserServiceAPI pins that the user-service's URL and
+// audience reach the configuration from their flags and from their
+// environment variables, that the variables win, and that both are empty by
+// default.
+func TestLoadConfig_UserServiceAPI(t *testing.T) {
+	for _, key := range []string{"LFXMCP_USER_SERVICE_API_URL", "LFXMCP_USER_SERVICE_API_AUDIENCE"} {
+		t.Setenv(key, "")
+		if err := os.Unsetenv(key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if cfg := loadConfig(nil); cfg.UserServiceAPIURL != "" || cfg.UserServiceAPIAudience != "" {
+		t.Errorf("default user-service config = %q, %q, want both empty", cfg.UserServiceAPIURL, cfg.UserServiceAPIAudience)
+	}
+	flags := []string{"-user_service_api_url", "https://flag.example.test/user-service", "-user_service_api_audience", "https://flag.example.test/"}
+	if cfg := loadConfig(flags); cfg.UserServiceAPIURL != "https://flag.example.test/user-service" || cfg.UserServiceAPIAudience != "https://flag.example.test/" {
+		t.Errorf("user-service config from the flags = %q, %q", cfg.UserServiceAPIURL, cfg.UserServiceAPIAudience)
+	}
+	t.Setenv("LFXMCP_USER_SERVICE_API_URL", "https://env.example.test/user-service")
+	t.Setenv("LFXMCP_USER_SERVICE_API_AUDIENCE", "https://env.example.test/")
+	if cfg := loadConfig(flags); cfg.UserServiceAPIURL != "https://env.example.test/user-service" || cfg.UserServiceAPIAudience != "https://env.example.test/" {
+		t.Errorf("the environment variables must override the flags, got %q, %q", cfg.UserServiceAPIURL, cfg.UserServiceAPIAudience)
+	}
+}
+
+// TestAccountByGitHubWired pins when the server connects
+// search_lf_accounts_by_github to the user-service: with its URL and
+// audience, in stdio mode or on an HTTP server that verifies its callers.
+func TestAccountByGitHubWired(t *testing.T) {
+	const (
+		base     = "https://gateway.example.test/user-service"
+		audience = "https://gateway.example.test/"
+	)
+	authServers := MCPAPIConfig{AuthServers: []string{"https://sso.example.test/"}}
+	for _, tc := range []struct {
+		name string
+		cfg  Config
+		want bool
+	}{
+		{"no URL", Config{Mode: "stdio", UserServiceAPIAudience: audience}, false},
+		{"no audience", Config{Mode: "stdio", UserServiceAPIURL: base}, false},
+		{"stdio with both", Config{Mode: "stdio", UserServiceAPIURL: base, UserServiceAPIAudience: audience}, true},
+		{"HTTP with auth servers and both", Config{Mode: "http", UserServiceAPIURL: base, UserServiceAPIAudience: audience, MCPAPI: authServers}, true},
+		{"HTTP with no auth servers", Config{Mode: "http", UserServiceAPIURL: base, UserServiceAPIAudience: audience}, false},
+	} {
+		if got := accountByGitHubWired(tc.cfg); got != tc.want {
+			t.Errorf("%s: accountByGitHubWired = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

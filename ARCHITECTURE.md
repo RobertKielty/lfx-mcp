@@ -243,6 +243,13 @@ and, for an account that is found, one meeting-invite lookup. The account is ret
 that lookup does: its failure is a status in the result, never a tool error. See "The platform
 message bus" in `AGENTS.md`.
 
+**LF accounts by GitHub login** (LFX v1 API gateway user-service, HTTP) —
+`search_lf_accounts_by_github` has the same gate as the two account tools above and no runtime
+access-check. It calls the gateway's user-service with a per-service M2M token (same M2M
+client, the gateway's `audience`, as for LFX Lens): one search of the user records by GitHub ID,
+then the linked identities of each record found. No user identity is forwarded. It returns LF
+usernames for `get_lf_account`. See "LF accounts by GitHub login" in `AGENTS.md`.
+
 ---
 
 ## 3. End-to-End Flows

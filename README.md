@@ -263,6 +263,7 @@ Notes:
 - Because there is no MCP-level OAuth in stdio mode, all tools enabled via `-tools`/`LFXMCP_TOOLS` are registered without the read/manage scope gating that applies to HTTP mode.
 - The `user_info` tool also accepts `-lfx_token`/`LFXMCP_LFX_TOKEN` as its `/userinfo` bearer in stdio mode (the LF identity provider issues it with `openid profile email` scope, which `/userinfo` accepts regardless of the token's LFX API audience).
 - The LF account tools need `-nats_url`/`LFXMCP_NATS_URL`, the address of the LFX platform message bus, which is reachable only from inside the platform. Without it the server starts and those two tools answer that the lookup is not configured.
+- `search_lf_accounts_by_github` needs `-user_service_api_url`/`LFXMCP_USER_SERVICE_API_URL` (the LFX v1 API gateway's `/user-service`) and `-user_service_api_audience`/`LFXMCP_USER_SERVICE_API_AUDIENCE`, and the M2M client credentials (`-token_endpoint`, `-client_id` and a secret or signing key) it uses for that audience; `-lfx_token` is not sent to it. Without them it answers that the lookup is not configured.
 
 ## Available Tools
 
@@ -404,10 +405,11 @@ These tools are available only to Linux Foundation staff; they do not appear in 
 
 These tools are available only to signed-in Linux Foundation staff and contractor accounts; they do not appear in the tool list for other accounts.
 
-| Tool                 | Description                                                                                                                                                                                                   |
-|----------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `search_lf_accounts` | Find step: resolve a name or an e-mail address to LF usernames, when the username is not known                                                                                                                |
-| `get_lf_account`     | Retrieve step: get one LF account by its exact LF username: display name, e-mails, linked logins, organization, job title, country, the administrator block, the sign-in block and the meeting-invite address |
+| Tool                           | Description                                                                                                                                                                                                   |
+|--------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `search_lf_accounts`           | Find step: resolve a name or an e-mail address to LF usernames, when the username is not known                                                                                                                |
+| `search_lf_accounts_by_github` | Find step from a GitHub login: the LF usernames of the LFX user records whose GitHub ID is that login, each with its profile type and whether the GitHub login is linked to it                                 |
+| `get_lf_account`               | Retrieve step: get one LF account by its exact LF username: display name, e-mails, linked logins, organization, job title, country, the administrator block, the sign-in block and the meeting-invite address |
 
 ### Utility
 

@@ -85,6 +85,13 @@ type Config struct {
 	LensAPIURL            string `koanf:"lens_api_url"`
 	LensAPIAudience       string `koanf:"lens_api_audience"`
 
+	// UserServiceAPIURL is the base URL of the LFX v1 API gateway's
+	// user-service (the gateway's /user-service), and UserServiceAPIAudience
+	// the audience of the gateway's machine token. search_lf_accounts_by_github
+	// reads it; with either empty, that tool answers "not configured".
+	UserServiceAPIURL      string `koanf:"user_service_api_url"`
+	UserServiceAPIAudience string `koanf:"user_service_api_audience"`
+
 	// NATSURL is the address of the LFX platform message bus, which the LF
 	// account tools use to ask the auth service. Empty: those tools answer
 	// "not configured".
@@ -212,6 +219,7 @@ var defaultTools = []string{
 	// tools.IsStaffClaimCaller).
 	"get_lf_account",
 	"search_lf_accounts",
+	"search_lf_accounts_by_github",
 }
 
 var logger *slog.Logger
@@ -279,6 +287,8 @@ func loadConfig(args []string) Config {
 	f.String("onboarding_api_audience", "", "Auth0 resource server audience for the member onboarding API")
 	f.String("lens_api_url", "", "Base URL of the LFX Lens service")
 	f.String("lens_api_audience", "", "Auth0 resource server audience for the LFX Lens API")
+	f.String("user_service_api_url", "", "Base URL of the LFX v1 API gateway's user-service (the gateway's /user-service), used by search_lf_accounts_by_github")
+	f.String("user_service_api_audience", "", "Auth0 resource server audience of the LFX v1 API gateway")
 	f.String("nats_url", "", "URL of the LFX platform message bus (NATS), used by the LF account tools")
 
 	if err := f.Parse(args); err != nil {
@@ -569,6 +579,33 @@ func main() {
 		}
 	}
 
+	// Connect search_lf_accounts_by_github to the v1 API gateway's
+	// user-service, with the server's machine token for the gateway's
+	// audience. The HTTP client is not traced and has no traffic log: a
+	// request's URL holds the GitHub login or a user record's ID.
+	if cfg.UserServiceAPIURL != "" && cfg.UserServiceAPIAudience != "" {
+		if !accountByGitHubWired(cfg) {
+			logger.Warn("user_service_api_url is set but mcp_api.auth_servers is not - search_lf_accounts_by_github needs a signed-in caller and will not be available")
+		} else if ccClient, err := lfxv2.NewClientCredentialsClient(lfxv2.ClientCredentialsConfig{
+			TokenEndpoint:             cfg.TokenEndpoint,
+			ClientID:                  cfg.ClientID,
+			ClientSecret:              cfg.ClientSecret,
+			ClientAssertionSigningKey: cfg.ClientAssertionSigningKey,
+			Audience:                  cfg.UserServiceAPIAudience,
+		}); err != nil {
+			logger.Warn("failed to create user-service client credentials client - search_lf_accounts_by_github will not be available", errKey, err)
+		} else if userServiceClient, err := serviceapi.NewClient(serviceapi.Config{
+			BaseURL:     cfg.UserServiceAPIURL,
+			TokenSource: ccClient,
+			HTTPClient:  &http.Client{Timeout: 15 * time.Second},
+		}); err != nil {
+			logger.Warn("failed to create user-service client - search_lf_accounts_by_github will not be available", errKey, err)
+		} else {
+			tools.SetLFAccountGitHubConfig(&tools.LFAccountGitHubConfig{ServiceClient: userServiceClient})
+			logger.Info("search_lf_accounts_by_github configured", "url", cfg.UserServiceAPIURL)
+		}
+	}
+
 	// Validate configuration for HTTP mode.
 	if cfg.Mode == "http" {
 		if len(cfg.MCPAPI.AuthServers) == 0 {
@@ -602,6 +639,17 @@ func main() {
 // and the bus is not used at all.
 func accountLookupWired(cfg Config) bool {
 	if cfg.NATSURL == "" {
+		return false
+	}
+	return cfg.Mode != "http" || len(cfg.MCPAPI.AuthServers) > 0
+}
+
+// accountByGitHubWired reports whether the server connects
+// search_lf_accounts_by_github to the user-service: it has the user-service's
+// URL and audience, and it is not an HTTP server without auth servers, which
+// verifies no caller and so registers the tool for none.
+func accountByGitHubWired(cfg Config) bool {
+	if cfg.UserServiceAPIURL == "" || cfg.UserServiceAPIAudience == "" {
 		return false
 	}
 	return cfg.Mode != "http" || len(cfg.MCPAPI.AuthServers) > 0
@@ -1135,6 +1183,9 @@ func newServer(cfg Config, serviceName string, callerToken *auth.TokenInfo) *mcp
 	}
 	if enabledTools["search_lf_accounts"] && canRead && isStaffClaim {
 		tools.RegisterSearchLFAccounts(server)
+	}
+	if enabledTools["search_lf_accounts_by_github"] && canRead && isStaffClaim {
+		tools.RegisterSearchLFAccountsByGitHub(server)
 	}
 
 	return server

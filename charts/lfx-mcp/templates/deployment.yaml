@@ -90,6 +90,14 @@ spec:
             - name: LFXMCP_ONBOARDING_API_AUDIENCE
               value: {{ .Values.app.memberOnboardingApiAudience | quote }}
             {{- end }}
+            {{- if .Values.app.userServiceApiUrl }}
+            - name: LFXMCP_USER_SERVICE_API_URL
+              value: {{ .Values.app.userServiceApiUrl | quote }}
+            {{- end }}
+            {{- if .Values.app.userServiceApiAudience }}
+            - name: LFXMCP_USER_SERVICE_API_AUDIENCE
+              value: {{ .Values.app.userServiceApiAudience | quote }}
+            {{- end }}
             - name: LFXMCP_CLIENT_ID
               valueFrom:
                 secretKeyRef:

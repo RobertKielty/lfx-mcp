@@ -240,7 +240,7 @@ Adding a new write tool means registering it under `canRead` in `newServer()` (l
 
 **Staff-only tools.** The LFX Lens-backed tools and their guidance (the names in `staffOnlyTools`, `cmd/lfx-mcp-server/main_test.go`) are registered only when `canRead && isStaff`. `isStaff` is `tools.IsStaffCaller(callerToken)`: true for LF staff user tokens (`tools.IsLFStaff`), machine tokens (`tools.IsMachineAccount`) and a nil token (stdio, or HTTP with no `-mcp_api.auth_servers` configured); for every other caller these tools never appear in `tools/list`. A new tool of that kind uses the same gate and is added to `staffOnlyTools`, which `TestNewServer_LensToolsAreStaffOnly` checks.
 
-**Staff-claim-only tools.** A tool that returns data about any LF account is staff-claim-only: it is registered only when `canRead && isStaffClaim`. `isStaffClaim` is `tools.IsStaffClaimCaller(callerToken, cfg.Mode == "stdio")`: true for a signed-in person whose token carries the `lf_staff` claim, and for a nil token in stdio mode. Unlike `isStaff` it is false for a machine account, for a static API key, and for a nil token on an HTTP server (one with no `-mcp_api.auth_servers` configured). The LF account tools (`get_lf_account`, `search_lf_accounts`) are the tools of this class today; they are the names in `staffClaimOnlyTools` (`cmd/lfx-mcp-server/lf_account_gate_test.go`), which `TestNewServer_LFAccountToolsAreStaffClaimOnly` checks for every kind of caller. A new tool of that kind uses the same gate and is added to that list; `staffOnlyTools` keeps the Lens tools only.
+**Staff-claim-only tools.** A tool that returns data about any LF account is staff-claim-only: it is registered only when `canRead && isStaffClaim`. `isStaffClaim` is `tools.IsStaffClaimCaller(callerToken, cfg.Mode == "stdio")`: true for a signed-in person whose token carries the `lf_staff` claim, and for a nil token in stdio mode. Unlike `isStaff` it is false for a machine account, for a static API key, and for a nil token on an HTTP server (one with no `-mcp_api.auth_servers` configured). The LF account tools (`get_lf_account`, `search_lf_accounts`, `search_lf_accounts_by_github`) are the tools of this class today; they are the names in `staffClaimOnlyTools` (`cmd/lfx-mcp-server/lf_account_gate_test.go`), which `TestNewServer_LFAccountToolsAreStaffClaimOnly` checks for every kind of caller. A new tool of that kind uses the same gate and is added to that list; `staffOnlyTools` keeps the Lens tools only.
 
 ### People data for non-staff callers
 
@@ -705,6 +705,8 @@ The server supports configuration via environment variables with the `LFXMCP_` p
 | `-lens_api_url`                 | `LFXMCP_LENS_API_URL`                 | —              | Base URL of the LFX Lens service                                  |
 | `-lens_api_audience`            | `LFXMCP_LENS_API_AUDIENCE`            | —              | Auth0 resource server audience for the LFX Lens API               |
 | `-nats_url`                     | `LFXMCP_NATS_URL`                     | —              | Platform message bus (NATS) URL, for the LF account tools         |
+| `-user_service_api_url`         | `LFXMCP_USER_SERVICE_API_URL`         | —              | Base URL of the LFX v1 API gateway's user-service (`…/user-service`), for `search_lf_accounts_by_github` |
+| `-user_service_api_audience`    | `LFXMCP_USER_SERVICE_API_AUDIENCE`    | —              | Auth0 resource server audience of the LFX v1 API gateway          |
 
 ## MCP Client OAuth Registration (CIMD, not DCR)
 
@@ -915,6 +917,53 @@ meeting-invite address that `get_lf_account` shows.
   for the whole request path, the middleware and the SDK's logger included;
   `TestGetLFAccount_RequestPathLogsAndTracesNoMeetingInviteEmail` holds it
   on that path for an account that is found, against a fake of the bus.
+
+### LF accounts by GitHub login (the v1 user-service)
+
+`search_lf_accounts_by_github` (`internal/tools/lf_account_github.go`) is
+the find step of the LF account tools when the caller starts from a GitHub
+login. The auth service's account search matches no GitHub identity, so this
+tool does not use the bus: it reads the LFX user records of the LFX v1 API
+gateway's user-service over HTTP.
+
+- **Gate and token.** It is staff-claim-only, like the other two account
+  tools, and that gate is its authorization. Every call goes out with the
+  server's machine token for the gateway's audience
+  (`LFXMCP_USER_SERVICE_API_AUDIENCE`), never with the caller's token or
+  `-lfx_token`. With no URL or audience it answers "not configured"; on an
+  HTTP server with no auth servers it is not wired
+  (`accountByGitHubWired`).
+- **Two endpoints, GET only.** `GET /v2/users/search?githubID=…`, twice:
+  once with the bare login and once with its profile URL
+  (`https://github.com/<login>`). The service matches a GitHub ID exactly,
+  ignoring case, and records hold it in either form: a claimed profile
+  commonly holds the URL, an unclaimed one the bare login, so the bare login
+  alone misses the claimed profile. Each search is by GitHub ID alone (the
+  service joins its parameters with OR, so a second one would widen the
+  list) and asks for one record more than the limit. The records are merged
+  by ID and ranked (claimed profiles, then records with an LF username)
+  before the limit cuts them. Then, for each record kept,
+  `GET /v1/users/{ID}/identities`, to say whether a GitHub login of that
+  name is linked to the record. At most 12 requests, inside the 30 s call
+  budget; none is retried. Other spellings of the URL (`http://`, `www.`,
+  a trailing `/`) are not searched for.
+- **Fail closed.** A status other than 200, a transport error, a body that is
+  not JSON or has no `Data`, a record without an ID, and a search the service
+  did not apply (a record whose `GithubID` is neither the login nor its
+  profile URL, ignoring case)
+  are all a tool error, never an empty list or a match without its linked
+  mark.
+- **What it returns.** Per record: the LF username (absent for a profile no
+  one has claimed), the record name as `record_name`, the profile type
+  (`contact` or `lead`) and `github_login_linked`, the likeliest first. No
+  e-mail, record ID or identity: `get_lf_account` returns the account, and
+  its `logins[]` confirm the GitHub username. One person can have several
+  records; the warnings say so.
+- **Nothing looked up in logs or traces.** The use record is the shared
+  `LF account tool used`; a failure is logged with the endpoint, the reason
+  and the HTTP status only. The HTTP client is not wrapped with the OTel
+  transport and gets no `-debug_traffic` logger, because the request URL
+  holds the login or a record ID.
 
 ### MCP Protocol Errors
 

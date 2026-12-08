@@ -107,6 +107,11 @@ app:
   memberOnboardingApiUrl: ""
   # memberOnboardingApiAudience is the Auth0 resource server audience for the member onboarding API.
   memberOnboardingApiAudience: ""
+  # userServiceApiUrl is the base URL of the LFX v1 API gateway's user-service
+  # (the gateway's /user-service), used by search_lf_accounts_by_github.
+  userServiceApiUrl: ""
+  # userServiceApiAudience is the Auth0 resource server audience of the LFX v1 API gateway.
+  userServiceApiAudience: ""
   # otel contains OpenTelemetry exporter configuration.
   # All values default to empty (no-op tracer) so the chart is deployment-environment agnostic.
   # The values overrides supply the environment-specific endpoint and sample ratio.
